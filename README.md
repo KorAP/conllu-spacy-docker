@@ -108,7 +108,7 @@ docker build -f Dockerfile.with-models -t korap/conllu-spacy:with-models .
 docker run --rm -i korap/conllu-spacy:with-models < input.conllu > output.conllu
 ```
 
-Edit `Dockerfile.with-models` to include additional models (sm, md) by uncommenting the relevant lines.
+To include other or additional models, add e.g. `--build-arg MODELS="de_core_news_lg de_core_news_sm"`.
 
 #### Option 3: Manual download
 
@@ -120,8 +120,7 @@ mkdir -p ./models
 docker run --rm -v ./models:/models python:3.12-slim bash -c "
   pip install -q spacy &&
   python -m spacy download de_core_news_lg &&
-  python -c 'import spacy, shutil, site;
-  shutil.copytree(site.getsitepackages()[0] + \"/de_core_news_lg\", \"/models/de_core_news_lg\")'
+  cp -r /usr/local/lib/python3*/site-packages/de_core_news_lg/de_core_news_lg-* /models/de_core_news_lg
 "
 
 # Use the preloaded model

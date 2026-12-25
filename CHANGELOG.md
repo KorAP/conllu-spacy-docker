@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Version numbers follow the pattern: `<spaCy-version>-<release-number>`
 
+## [Unreleased]
+
+### Added
+- Build argument `MODELS` for `Dockerfile.with-models`.
+
+### Fixed
+- The last sentence was silently dropped if the input did not end with a blank
+  line. korapxmltool always sends one and was not affected.
+- A token containing a space, such as the emoticon `; )`, was split in two,
+  which shifted all following annotations in the sentence by one token.
+- The image built from `Dockerfile.with-models` did not find its included model
+  and failed to start.
+- Surplus blank lines no longer produce an `_EMPTY_` token.
+
 ## [3.8.11-3] - 2026-06-19
 
 ### Fixed

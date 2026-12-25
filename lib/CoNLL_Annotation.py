@@ -206,12 +206,15 @@ def read_conll(line_generator, chunk_size, token_class=CoNLLUP_Token, comment_st
             continue
         if len(line.split()) > 0:
             buffer_lst.append(line)
-        else:
+        elif buffer_lst or buffer_meta: # ignore surplus blank lines
             ann = get_annotation(buffer_lst, buffer_meta, token_class)
             n_sents += 1
             buffer_lst, buffer_meta = [], []
             annotated_sentences.append(ann)
         if chunk_size > 0 and n_sents == chunk_size: break
+    if buffer_lst or buffer_meta: # last sentence without a trailing blank line
+        annotated_sentences.append(get_annotation(buffer_lst, buffer_meta, token_class))
+        n_sents += 1
     # logger.info("Read {} Sentences!".format(n_sents))
     return annotated_sentences, n_sents
 

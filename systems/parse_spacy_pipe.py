@@ -24,13 +24,13 @@ class TimeoutException(Exception):
 def timeout_handler(signum, frame):
 	raise TimeoutException("Dependency parsing timeout")
 
-def safe_dependency_parse(spacy_model, text, timeout=DEFAULT_PARSE_TIMEOUT, max_length=DEFAULT_MAX_SENTENCE_LENGTH):
+def safe_dependency_parse(spacy_model, words, timeout=DEFAULT_PARSE_TIMEOUT, max_length=DEFAULT_MAX_SENTENCE_LENGTH):
 	"""
 	Safely parse a sentence with timeout and length limits.
 	
 	Args:
 		spacy_model: Loaded spaCy model
-		text: Text to parse
+		words: Tokens of the sentence, kept exactly as they are
 		timeout: Maximum seconds to wait for parsing
 		max_length: Maximum sentence length in tokens
 		
@@ -38,18 +38,18 @@ def safe_dependency_parse(spacy_model, text, timeout=DEFAULT_PARSE_TIMEOUT, max_
 		tuple: (spacy_doc, success, warning_message)
 	"""
 	# Check sentence length
-	if len(text.split()) > max_length:
+	if len(words) > max_length:
 		# Process without dependency parsing for long sentences
 		disabled_components = ["ner", "parser"]
-		doc = spacy_model(text, disable=disabled_components)
-		return doc, False, f"Sentence too long ({len(text.split())} tokens > {max_length}), dependency parsing skipped"
+		doc = spacy_model(Doc(spacy_model.vocab, words=words), disable=disabled_components)
+		return doc, False, f"Sentence too long ({len(words)} tokens > {max_length}), dependency parsing skipped"
 	
 	# Set up timeout
 	old_handler = signal.signal(signal.SIGALRM, timeout_handler)
 	signal.setitimer(signal.ITIMER_REAL, timeout)
 	
 	try:
-		doc = spacy_model(text)
+		doc = spacy_model(Doc(spacy_model.vocab, words=words))
 		signal.setitimer(signal.ITIMER_REAL, 0)  # Cancel alarm
 		signal.signal(signal.SIGALRM, old_handler)
 		return doc, True, None
@@ -58,14 +58,14 @@ def safe_dependency_parse(spacy_model, text, timeout=DEFAULT_PARSE_TIMEOUT, max_
 		signal.signal(signal.SIGALRM, old_handler)
 		# Retry without dependency parsing
 		disabled_components = ["ner", "parser"]
-		doc = spacy_model(text, disable=disabled_components)
+		doc = spacy_model(Doc(spacy_model.vocab, words=words), disable=disabled_components)
 		return doc, False, f"Dependency parsing timeout after {timeout}s, processed without dependencies"
 	except Exception as e:
 		signal.setitimer(signal.ITIMER_REAL, 0)  # Cancel alarm
 		signal.signal(signal.SIGALRM, old_handler)
 		# Retry without dependency parsing
 		disabled_components = ["ner", "parser"]
-		doc = spacy_model(text, disable=disabled_components)
+		doc = spacy_model(Doc(spacy_model.vocab, words=words), disable=disabled_components)
 		return doc, False, f"Dependency parsing error: {str(e)}, processed without dependencies"
 
 def format_morphological_features(token):
@@ -127,22 +127,6 @@ def format_dependency_relations(doc):
 	return dependencies
 
 
-class WhitespaceTokenizer(object):
-	def __init__(self, vocab):
-		self.vocab = vocab
-
-	def __call__(self, text):
-		words = text.split(' ')
-		# Filter out empty strings to avoid spaCy errors
-		words = [w for w in words if w]
-		# Handle edge case of empty input - use a placeholder token
-		if not words:
-			words = ['_EMPTY_']
-		# All tokens 'own' a subsequent space character in this tokenizer
-		spaces = [True] * len(words)
-		return Doc(self.vocab, words=words, spaces=spaces)
-
-
 def get_conll_str(anno_obj, spacy_doc, use_germalemma, use_dependencies):
 	#  First lines are comments. (metadata)
 	conll_lines = anno_obj.metadata # Then we want: [ID, FORM, LEMMA, UPOS, XPOS, FEATS, HEAD, DEPREL, DEPS, MISC]
@@ -159,10 +143,9 @@ def get_conll_str(anno_obj, spacy_doc, use_germalemma, use_dependencies):
 		else:
 			head_id, deprel = "_", "_"
 		
-		if use_germalemma == "True":
-			content = (str(ix+1), token.text, find_germalemma(token.text, token.tag_, token.lemma_), token.pos_, token.tag_, morph_features, str(head_id), deprel, "_", "_")
-		else:
-			content = (str(ix+1), token.text, token.lemma_, token.pos_, token.tag_, morph_features, str(head_id), deprel, "_", "_") # Pure SpaCy!
+		lemma = find_germalemma(token.text, token.tag_, token.lemma_) if use_germalemma == "True" else token.lemma_
+		annotation = (lemma, token.pos_, token.tag_, morph_features)
+		content = (str(ix+1), token.text, *annotation, str(head_id), deprel, "_", "_")
 		conll_lines.append("\t".join(content))
 	return "\n".join(conll_lines)
 
@@ -277,7 +260,6 @@ if __name__ == "__main__":
 		logger.info("Dependency parsing enabled (slower but includes HEAD/DEPREL)")
 	
 	spacy_de = spacy.load(args.spacy_model, disable=disabled_components)
-	spacy_de.tokenizer = WhitespaceTokenizer(spacy_de.vocab) # We won't re-tokenize to respect how the source CoNLL are tokenized!
 
 	# Increase max_length to handle very long sentences (especially when parser is disabled)
 	spacy_de.max_length = 10000000  # 10M characters
@@ -319,7 +301,10 @@ if __name__ == "__main__":
 	def annotate(annos, base_sent_no):
 		"""Annotate a document's sentences, write CoNLL-U to stdout, return the dependency-warning count."""
 		warnings = 0
-		sents = [a.get_sentence() for a in annos]
+		# Hand spaCy the tokens instead of a string: re-splitting at spaces would shift every
+		# annotation after a token that contains a space ("; )")
+		# (spaCy rejects an empty form, and with it the whole document)
+		sents = [[w or "_" for w in a.get_words()] for a in annos]
 
 		# Process sentences individually when dependency parsing is enabled for timeout protection
 		if args.use_dependencies == "True":
@@ -339,7 +324,7 @@ if __name__ == "__main__":
 			# Use batch processing for faster processing when dependencies are disabled
 			# Use n_process=1 to avoid multiprocessing deadlocks and memory issues with large files
 			try:
-				for ix, doc in enumerate(spacy_de.pipe(sents, batch_size=SPACY_BATCH, n_process=1)):
+				for ix, doc in enumerate(spacy_de.pipe((Doc(spacy_de.vocab, words=s) for s in sents), batch_size=SPACY_BATCH, n_process=1)):
 					conll_str = get_conll_str(annos[ix], doc, use_germalemma=args.use_germalemma, use_dependencies=args.use_dependencies)
 					print(conll_str+ "\n")
 			except Exception as e:
@@ -348,12 +333,12 @@ if __name__ == "__main__":
 				# Fallback: process sentences individually
 				for ix, sent in enumerate(sents):
 					try:
-						doc = spacy_de(sent)
+						doc = spacy_de(Doc(spacy_de.vocab, words=sent))
 						conll_str = get_conll_str(annos[ix], doc, use_germalemma=args.use_germalemma, use_dependencies=args.use_dependencies)
 						print(conll_str+ "\n")
 					except Exception as sent_error:
 						logger.error(f"Failed to process sentence {base_sent_no + ix + 1}: {str(sent_error)}")
-						logger.error(f"Sentence preview: {sent[:100]}...")
+						logger.error(f"Sentence preview: {' '.join(sent)[:100]}...")
 						# Output a placeholder to maintain alignment
 						conll_str = get_conll_str(annos[ix], spacy_de("ERROR"), use_germalemma=args.use_germalemma, use_dependencies=args.use_dependencies)
 						print(conll_str+ "\n")

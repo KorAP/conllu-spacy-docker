@@ -25,26 +25,17 @@ RUN python -m venv venv
 RUN venv/bin/pip install --upgrade pip
 RUN venv/bin/pip install -r requirements.txt
 
-# Download spaCy models to /local/models
-RUN mkdir -p /local/models
+# Models to include, separated by spaces, e.g. --build-arg MODELS="de_core_news_lg de_core_news_sm"
+ARG MODELS="de_core_news_lg"
 
-# Download the default model (de_core_news_lg)
-RUN venv/bin/python -m spacy download de_core_news_lg --no-cache-dir
-
-# Move model to /local/models for persistence
-RUN MODEL_PATH=$(venv/bin/python -c "import site; print(site.getsitepackages()[0] + '/de_core_news_lg')") && \
-    mv "$MODEL_PATH" /local/models/de_core_news_lg
-
-# Optionally download additional models
-# Uncomment to include medium model:
-# RUN venv/bin/python -m spacy download de_core_news_md --no-cache-dir && \
-#     MODEL_PATH=$(venv/bin/python -c "import site; print(site.getsitepackages()[0] + '/de_core_news_md')") && \
-#     mv "$MODEL_PATH" /local/models/de_core_news_md
-
-# Uncomment to include small model:
-# RUN venv/bin/python -m spacy download de_core_news_sm --no-cache-dir && \
-#     MODEL_PATH=$(venv/bin/python -c "import site; print(site.getsitepackages()[0] + '/de_core_news_sm')") && \
-#     mv "$MODEL_PATH" /local/models/de_core_news_sm
+# Move the versioned data directory (the one with config.cfg) out of each model package:
+# that is the layout docker-entrypoint.sh looks for in /local/models
+RUN mkdir -p /local/models && for m in $MODELS; do \
+        venv/bin/python -m spacy download "$m" --no-cache-dir && \
+        mv venv/lib/python3*/site-packages/"$m"/"$m"-* "/local/models/$m" && \
+        test -f "/local/models/$m/config.cfg" && \
+        venv/bin/pip uninstall -y "$m" || exit 1; \
+    done
 
 # Production stage
 FROM python:3.12-slim-bookworm AS production
