@@ -14,6 +14,7 @@ Version numbers follow the pattern: `<spaCy-version>-<release-number>`
   laughter, repeated punctuation, and contractions such as *gibts* or *haste*),
   which the model tagged as nouns, pronouns or subjunctive verbs, with lemmas
   such as *gibtsen*. See "Corrections for German CMC" in the README.
+- Annotation test (`make test`), also run in CI.
 - Build argument `MODELS` for `Dockerfile.with-models`.
 
 ### Fixed

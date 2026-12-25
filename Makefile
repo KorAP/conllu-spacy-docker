@@ -23,9 +23,8 @@ preload-models-all:
 run:
 	docker run --rm -i korap/conllu-spacy:latest
 
-test:
-	@echo "Testing with sample input..."
-	@echo "Not implemented yet - add test input file"
+test: build
+	./tests/test_annotation.sh korap/conllu-spacy:latest
 
 clean:
 	docker rmi korap/conllu-spacy:latest

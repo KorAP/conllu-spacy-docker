@@ -29,3 +29,11 @@ jobs:
 
     - name: Test help output
       run: docker run --rm korap/conllu-spacy:test -h || true
+
+    - name: Test annotation
+      run: ./tests/test_annotation.sh korap/conllu-spacy:test
+
+    - name: Test image with included model (must not need the network)
+      run: |
+        docker build -f Dockerfile.with-models --build-arg MODELS=de_core_news_sm -t korap/conllu-spacy:test-with-models .
+        ./tests/test_annotation.sh korap/conllu-spacy:test-with-models --network none

@@ -21,6 +21,11 @@ test-docker-image:
     - docker run --rm korap/conllu-spacy:test -V
     - echo "Testing model listing..."
     - docker run --rm korap/conllu-spacy:test -L
+    - echo "Testing annotation..."
+    - ./tests/test_annotation.sh korap/conllu-spacy:test
+    - echo "Testing image with included model (must not need the network)..."
+    - docker build -f Dockerfile.with-models --build-arg MODELS=de_core_news_sm -t korap/conllu-spacy:test-with-models .
+    - ./tests/test_annotation.sh korap/conllu-spacy:test-with-models --network none
 
 build-docker-image:
   image: docker:latest

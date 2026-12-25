@@ -300,6 +300,7 @@ The project consists of:
 - **systems/parse_spacy_pipe.py**: Main spaCy processing pipeline
 - **lib/CoNLL_Annotation.py**: CoNLL-U format parsing and token classes
 - **lib/cmc.py**: Corrections for German CMC tokens
+- **tests/**: Annotation test, run with `make test`
 - **my_utils/file_utils.py**: File handling utilities for chunked processing
 
 ## Credits
