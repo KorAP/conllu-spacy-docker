@@ -19,6 +19,7 @@ This is a slim, focused implementation extracted from [sota-pos-lemmatizers](htt
 - **On-demand model fetching**: Models are downloaded on first run and cached in `/local/models`
 - **GermaLemma integration**: Enhanced lemmatization for German (optional, German models only)
 - **Morphological features**: Extracts and formats morphological features in CoNLL-U format
+- **Corrections for German CMC**: Fixed analyses for emoji, emoticons, URLs, @addresses and forms like *gibts* (see below)
 - **Dependency parsing**: Optional dependency relations (HEAD/DEPREL columns)
 - **Flexible configuration**: Environment variables for batch size, chunk size, timeouts, etc.
 
@@ -259,6 +260,26 @@ docker run --rm -i -v ./models:/local/models korap/conllu-spacy -m en_core_web_l
 
 **Note**: GermaLemma integration only works with German models. For other languages, the standard spaCy lemmatizer is used (with `-g` flag to disable GermaLemma).
 
+## Corrections for German CMC
+
+The German spaCy models were trained on newspaper text. In tweets, comments and talk pages they
+tag emoji as nouns or pronouns and *gibts* as a subjunctive. For German models, `lib/cmc.py`
+therefore overrides the result for closed classes that are recognisable from the form alone:
+
+| Tokens | LEMMA | UPOS | XPOS | FEATS |
+|---|---|---|---|---|
+| Emoji, emoticons | form | `SYM` | `XY` | `_` |
+| URLs, email addresses, @addresses | form | `PROPN` | `NE` | `_` |
+| Hashtags | form | model | model | model |
+| Laughter (*haha*, *hihi*) | lower-cased form | `INTJ` | `ITJ` | `_` |
+| Repeated punctuation (`!!!`, `..`), unless already `$.` / `$(` / `$,` | `--` | `PUNCT` | `$.` or `$(` | `_` |
+| Verb + *es* / *du* (*gibts*, *geht's*, *haste*; fixed list) | infinitive | `VERB` / `AUX` | `VVFIN` / `VAFIN` / `VMFIN` | from the list |
+
+HEAD and DEPREL are not changed. On the CMC part of the
+[EmpiriST corpus](https://github.com/fau-klue/empirist-corpus) (10,346 tokens), this raises XPOS
+accuracy from 84.3 % to 87.3 % (tags mapped to the tagset of the model, hashtags and action words
+excluded); no correct tag was made worse. In newspaper text about 0.02 % of the tokens change.
+
 ## Performance
 
 From the sota-pos-lemmatizers benchmarks on the TIGER corpus (50,472 sentences):
@@ -278,6 +299,7 @@ The project consists of:
 - **docker-entrypoint.sh**: Entry point script that handles model fetching and CLI argument parsing
 - **systems/parse_spacy_pipe.py**: Main spaCy processing pipeline
 - **lib/CoNLL_Annotation.py**: CoNLL-U format parsing and token classes
+- **lib/cmc.py**: Corrections for German CMC tokens
 - **my_utils/file_utils.py**: File handling utilities for chunked processing
 
 ## Credits

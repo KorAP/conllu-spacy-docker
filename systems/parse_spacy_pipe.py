@@ -4,6 +4,7 @@ import spacy
 from spacy.tokens import Doc
 import logging, sys, time, signal
 from lib.CoNLL_Annotation import get_token_type, read_conll
+from lib.cmc import correct
 import my_utils.file_utils as fu
 
 # Try to import GermaLemma, but make it optional
@@ -145,6 +146,8 @@ def get_conll_str(anno_obj, spacy_doc, use_germalemma, use_dependencies):
 		
 		lemma = find_germalemma(token.text, token.tag_, token.lemma_) if use_germalemma == "True" else token.lemma_
 		annotation = (lemma, token.pos_, token.tag_, morph_features)
+		if spacy_doc.lang_ == "de":
+			annotation = correct(token.text, *annotation)
 		content = (str(ix+1), token.text, *annotation, str(head_id), deprel, "_", "_")
 		conll_lines.append("\t".join(content))
 	return "\n".join(conll_lines)

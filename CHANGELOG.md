@@ -10,6 +10,10 @@ Version numbers follow the pattern: `<spaCy-version>-<release-number>`
 ## [Unreleased]
 
 ### Added
+- Corrections for German CMC tokens (emoji, emoticons, URLs, @addresses,
+  laughter, repeated punctuation, and contractions such as *gibts* or *haste*),
+  which the model tagged as nouns, pronouns or subjunctive verbs, with lemmas
+  such as *gibtsen*. See "Corrections for German CMC" in the README.
 - Build argument `MODELS` for `Dockerfile.with-models`.
 
 ### Fixed
